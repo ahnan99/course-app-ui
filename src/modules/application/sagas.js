@@ -1,4 +1,4 @@
-import { takeLatest, call, put, all, select } from 'redux-saga/effects'
+import { takeLatest, call, put, all, select, delay } from 'redux-saga/effects'
 import { actions, types } from './index'
 import axios from 'axios'
 
@@ -94,16 +94,43 @@ const sessionFailure = { msg: '登录状态未能保持，请重试；若持续�
 // Password acceptance alone is insufficient: verify the browser's session cookie
 // and load the student profile before publishing a single login-success action.
 function* verifySession(loginData, auditor) {
-    const session = yield call(confirmLoginEndpoint)
-    if (!session.data || !session.data.username ||
-        (loginData.username && session.data.username !== loginData.username)) {
+    // iOS 微信 WKWebView 的 Set-Cookie 同步有延迟，knock_door 和紧随其后的
+    // 用户信息请求偶发读不到刚写入的会话 Cookie。各重试一次即可稳定。
+    let session = null
+    for (let i = 0; i < 2; i++) {
+        if (i) yield call(delay, 300)
+        try {
+            const res = yield call(confirmLoginEndpoint)
+            if (res && res.data && res.data.username &&
+                (!loginData.username || res.data.username === loginData.username)) {
+                session = res
+                break
+            }
+        } catch (error) {
+            // 继续重试
+        }
+    }
+    if (!session) {
         throw new Error('Invalid session')
     }
     const data = { ...loginData, ...session.data }
-    if (!auditor || data.auditor !== 1) {
-        const profile = yield call(getUserInfoEndpoint, { username: data.username })
-        if (!Array.isArray(profile.data) || !profile.data[0] ||
-            !profile.data[0].username || profile.data[0].username !== data.username) {
+    // 只有督查账号没有学生档案；普通学生（包括会话恢复）必须取 userInfo。
+    if (data.auditor !== 1) {
+        let profile = null
+        for (let i = 0; i < 2; i++) {
+            if (i) yield call(delay, 300)
+            try {
+                const res = yield call(getUserInfoEndpoint, { username: data.username })
+                if (res && Array.isArray(res.data) && res.data[0] &&
+                    res.data[0].username === data.username) {
+                    profile = res
+                    break
+                }
+            } catch (error) {
+                // 继续重试
+            }
+        }
+        if (!profile) {
             throw new Error('Invalid student profile')
         }
         data.userInfo = profile.data[0]
@@ -131,7 +158,7 @@ function* userLoginWorker(action) {
 function* confirmLoginWorker(action) {
     const authEpoch = yield select(state => state.application.authEpoch)
     try {
-        const data = yield call(verifySession, {}, true)
+        const data = yield call(verifySession, {})
         yield put(actions.updateConfirmLogin(data, authEpoch))
     } catch (error) {
         yield put(actions.updateConfirmLogin({ username: '' }, authEpoch))

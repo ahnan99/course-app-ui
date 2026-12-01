@@ -18,6 +18,7 @@ const POST_PAYMENT = 'post_payment'
 const POST_INVOICE = 'post_invoice'
 const UPDATE_SIGNATURE = 'update_signature'
 const UPDATE_PAYMENT = 'update_payment'
+const COURSE_LIST_LOADING = 'course_list_loading'
 
 export const types = {
     UPDATE_COURSELIST,
@@ -38,7 +39,8 @@ export const types = {
     UPDATE_SIGNATURE,
     POST_PAYMENT,
     POST_INVOICE,
-    UPDATE_PAYMENT
+    UPDATE_PAYMENT,
+    COURSE_LIST_LOADING
 }
 
 //Action creators
@@ -132,6 +134,11 @@ const updatePayment = data => ({
     data
 })
 
+const courseListLoading = data => ({
+    type: COURSE_LIST_LOADING,
+    data
+})
+
 export const actions = {
     updateCourseList,
     getCourseList,
@@ -150,7 +157,8 @@ export const actions = {
     postSignature,
     updateSignature,
     postPayment,
-    updatePayment
+    updatePayment,
+    courseListLoading
 }
 
 const initialState = {
@@ -163,7 +171,8 @@ const initialState = {
     PDF: null,
     currentPDF: null,
     postSignature: null,
-    postPayment: null
+    postPayment: null,
+    courseListLoading: false
 }
 //Reducers
 const reducer = (state = initialState, action = {}) => {
@@ -226,6 +235,12 @@ const reducer = (state = initialState, action = {}) => {
             return {
                 ...state,
                 postPayment: action.data
+            }
+        }
+        case COURSE_LIST_LOADING: {
+            return {
+                ...state,
+                courseListLoading: action.data
             }
         }
         default:

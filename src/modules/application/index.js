@@ -238,6 +238,8 @@ export const actions = {
 
 const initialState = {
     authEpoch: 0,
+    // 会话确认是否结束。iOS 微信里 knock_door 返回较慢，结束前不能把用户重定向到登录页。
+    loginCheckComplete: false,
     loggedIn: false,
     loginStatusCode: null,
     loginSource: null,
@@ -268,6 +270,7 @@ const reducer = (state = initialState, action = {}) => {
             return {
                 ...state,
                 authEpoch: state.authEpoch + 1,
+                loginCheckComplete: false,
                 isFetching: true,
                 loginError: null,
                 userInfo: null
@@ -278,6 +281,7 @@ const reducer = (state = initialState, action = {}) => {
         case AUDITOR_LOGIN_ERROR:
             return {
                 ...state,
+                loginCheckComplete: true,
                 isFetching: false,
                 loggedIn: false,
                 loginSource: null,
@@ -289,6 +293,7 @@ const reducer = (state = initialState, action = {}) => {
             if (action.response.status === 0) {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: true,
                     isFetching: false,
                     loginStatusCode: null,
@@ -303,6 +308,7 @@ const reducer = (state = initialState, action = {}) => {
             } else if (action.response.sessionExpire === 1) {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: false,
                     isFetching: false,
                     loginError: { msg: '登录状态未能保持，请重新登录' }
@@ -310,6 +316,7 @@ const reducer = (state = initialState, action = {}) => {
             } else {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: false,
                     isFetching: false,
                     loginError: action.response
@@ -321,6 +328,7 @@ const reducer = (state = initialState, action = {}) => {
                 console.log('response',action.response )
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: true,
                     isFetching: false,
                     loginStatusCode: null,
@@ -334,6 +342,7 @@ const reducer = (state = initialState, action = {}) => {
             } else if (action.response.sessionExpire === 1) {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: false,
                     isFetching: false,
                     loginError: { msg: '登录状态未能保持，请重新登录' }
@@ -341,6 +350,7 @@ const reducer = (state = initialState, action = {}) => {
             } else {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: false,
                     isFetching: false,
                     loginError: action.response
@@ -397,6 +407,7 @@ const reducer = (state = initialState, action = {}) => {
             const isAuthenticationError = action.data === 401 || action.data === 501
             return {
                 ...state,
+                loginCheckComplete: true,
                 authEpoch: isAuthenticationError ? state.authEpoch + 1 : state.authEpoch,
                 loggedIn: isAuthenticationError ? false : action.data,
                 isFetching: isAuthenticationError ? false : state.isFetching,
@@ -426,6 +437,7 @@ const reducer = (state = initialState, action = {}) => {
             if (action.response.status === 0) {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: false,
                     isFetching: false,
                     loginStatusCode: null,
@@ -455,6 +467,7 @@ const reducer = (state = initialState, action = {}) => {
             if (action.response && action.response.username) {
                 return {
                     ...state,
+                    loginCheckComplete: true,
                     loggedIn: true,
                     isFetching: false,
                     loginStatusCode: null,
@@ -465,7 +478,7 @@ const reducer = (state = initialState, action = {}) => {
                     userInfo: action.response.userInfo || null
                 }
             } else {
-                return { ...state, loggedIn: false, isFetching: false, username: null, userInfo: null, loginStatusCode: null, loginSource: null }
+                return { ...state, loginCheckComplete: true, loggedIn: false, isFetching: false, username: null, userInfo: null, loginStatusCode: null, loginSource: null }
             }
         }
         default:

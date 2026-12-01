@@ -1,7 +1,27 @@
-import { takeLatest, all, call, put } from 'redux-saga/effects'
+import { takeLatest, all, call, put, select } from 'redux-saga/effects'
 import { actions, types } from '../exam'
 import { handleAuthenticationErrors } from '../util/errorHandling'
 import axios from 'axios'
+
+// iOS 微信 WKWebView 里 GET 请求偶发拿到空数组 [] 或 {status:9} 错误对象，
+// 前端拿到后 exam[0] 访问会崩溃或把已交卷状态覆盖掉。这里重试几次，
+// 仍无效时返回 null，由 worker 决定是否保留已有数据。
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+function* callWithEmptyRetry(endpoint, payload, isValid) {
+    let data
+    for (let i = 0; i < 4; i++) {
+        const response = yield call(endpoint, payload)
+        data = response.data
+        if (isValid(data)) {
+            return data
+        }
+        if (i < 3) {
+            yield call(delay, 400 * (i + 1))
+        }
+    }
+    return null
+}
 
 //watchers
 function* examWatch() {
@@ -78,8 +98,12 @@ export function setFavoriteEndpoint(data) {
 //workers
 function* getExamWorker(action) {
     try {
-        const response = yield call(getExamEndpoint, action.payload)
-        yield put(actions.updateExam(response.data))
+        const data = yield call(callWithEmptyRetry, getExamEndpoint, action.payload,
+            data => Array.isArray(data) && data.length > 0 && !!data[0])
+        // 空数据时保留已有试卷，避免交卷后的本地已提交状态被覆盖掉。
+        if (data) {
+            yield put(actions.updateExam(data))
+        }
     } catch (error) {
         yield handleAuthenticationErrors(error);
     }
@@ -96,8 +120,18 @@ function* getRealExamListWorker(action) {
 
 function* getExamQuestionWorker(action) {
     try {
-        const response = yield call(getExamQuestionEndpoint, action.payload)
-        yield put(actions.updateExamQuestion(response.data))
+        const data = yield call(callWithEmptyRetry, getExamQuestionEndpoint, action.payload,
+            data => Array.isArray(data) && data.length > 0 && !!data[0])
+        if (data) {
+            yield put(actions.updateExamQuestion(data))
+        } else {
+            // 首次加载确实没有题目时写入空数组，页面给出“暂时没有题目”提示；
+            // 已有题目时跳过，避免交卷后被空结果覆盖成加载页。
+            const current = yield select(state => state.exam && state.exam.examQuestion)
+            if (!current) {
+                yield put(actions.updateExamQuestion([]))
+            }
+        }
     } catch (error) {
         yield handleAuthenticationErrors(error);
     }

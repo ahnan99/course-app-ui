@@ -16,6 +16,13 @@ const pageSize = 20;
 
 class ExamForm extends Component {
     formRef = React.createRef();
+    currQID = 0
+    currRe = 0
+    loadStart = Date.now()
+    // 交卷结果只处理一次，避免重复提示/重复刷新。
+    submitHandled = false
+    // iOS 微信里 ExamPage 挂载时试卷数据可能还没到，定时器必须等 exam[0] 有效后再启动。
+    timersStarted = false
 
     state = {
         time: 0,
@@ -37,9 +44,33 @@ class ExamForm extends Component {
         showAnswer: false,
         getQuestion: true,
         showQuestion: 0,
-        answerQty: this.props.exam.exam[0].answerQty || 0
+        // 必须用 ?.exam?.[0]：旧写法 ?.exam[0]?. 在 exam 为 null 时仍会执行 [0]，
+        // iOS 微信里会抛 "null is not an object (evaluating 'exam[0]')" 导致整页白屏。
+        answerQty: this.props.exam?.exam?.[0]?.answerQty || 0
     }
 
+    // iOS 微信里接口偶尔一直返回空数据，原页面只剩一个不停转的 Spin。
+    // 这里超时后给出明确原因和返回入口。
+    renderLoading = (tip) => {
+        if (Date.now() - this.loadStart < 12000) {
+            return (
+                <div style={{ height: '100vh', textAlign: 'center' }}>
+                    <Spin spinning />
+                    <div style={{ marginTop: 12, color: '#666' }}>{tip || '正在加载试卷…'}</div>
+                </div>
+            )
+        }
+        return (
+            <div style={{ padding: 60, textAlign: 'center', color: '#666' }}>
+                <h3>试卷加载超时</h3>
+                <p style={{ color: '#999' }}>{tip || '试卷或题目数据一直没有返回'}</p>
+                <div style={{ marginTop: 16 }}>
+                    <Button type="primary" onClick={() => window.location.reload()}>重新加载</Button>
+                    <Button style={{ marginLeft: 12 }} onClick={() => this.props.history.push('/homepage')}>返回我的课程</Button>
+                </div>
+            </div>
+        )
+    }
 
     onValuesChange = (changedValue, values) => {
         // if (this.props.exam.exam && this.props.exam.exam[0] && this.props.exam.exam[0].status !== 2) {
@@ -56,8 +87,12 @@ class ExamForm extends Component {
         //     }
         // }
         
-        if (this.props.exam.exam[0].pkind === 0) {  // 考试
-            if (this.props.exam.exam && this.props.exam.exam[0] && this.props.exam.exam[0].status !== 2) {// && this.props.exam.exam[0].pkind !== 2
+        const exam0 = this.props.exam && this.props.exam.exam && this.props.exam.exam[0];
+        if (!exam0) {
+            return;
+        }
+        if (exam0.pkind === 0) {  // 考试
+            if (exam0.status !== 2) {
                 let myAnswer = ""
                 for (let key in changedValue) {
                     if (Array.isArray(changedValue[key])) {
@@ -67,9 +102,9 @@ class ExamForm extends Component {
                         }
                         myAnswer = this.answerSort(aggre)
                         aggre = myAnswer
-                        this.props.actions.postSingleQuestion({ ID: key, answer: aggre, pkind: this.props.exam.exam[0].pkind })
+                        this.props.actions.postSingleQuestion({ ID: key, answer: aggre, pkind: exam0.pkind })
                     } else {
-                        this.props.actions.postSingleQuestion({ ID: key, answer: changedValue[key], pkind: this.props.exam.exam[0].pkind })
+                        this.props.actions.postSingleQuestion({ ID: key, answer: changedValue[key], pkind: exam0.pkind })
                         myAnswer = changedValue[key]
                     }
                 }
@@ -116,13 +151,17 @@ class ExamForm extends Component {
     }
 
     onFinish = values => {
-        if (this.props.exam.exam[0].status === 2) {
+        const exam0 = this.props.exam && this.props.exam.exam && this.props.exam.exam[0];
+        if (!exam0) {
+            return;
+        }
+        if (exam0.status === 2) {
             this.props.actions.updateExamQuestion(null)
-            // this.props.actions.getExamQuestion({ paperID: this.props.exam.exam[0].paperID, mark: 1 })
-            this.props.actions.getExamQuestion({ paperID: this.props.exam.exam[0].paperID, mark: 1, pkind: 0, examID: this.props.exam.exam[0].examID, kind: this.props.exam.exam[0].kind1, page: 1, pageSize, s: 1 })
+            this.props.actions.getExamQuestion({ paperID: exam0.paperID, mark: 1, pkind: 0, examID: exam0.examID, kind: exam0.kind1, page: 1, pageSize, s: 1 })
             this.setState({ getQuestion: true })
         } else {
-            this.props.actions.postExam({ paperID: this.props.exam.exam[0].paperID })
+            this.submitHandled = false
+            this.props.actions.postExam({ paperID: exam0.paperID })
             this.setState({ loading: true })
         }
         this.setState({ submitConfirmVisible: false, submitBtnDisable: true, readSec: 3 });
@@ -143,14 +182,22 @@ class ExamForm extends Component {
         }, 3000)
     }
 
-    componentDidMount() {
+    // 考试计时器：iOS 微信里 ExamPage 挂载时 exam 可能仍是 null，
+    // 因此不能只在 componentDidMount 里启动，试卷数据到达后也要调用。
+    startExamTimers = () => {
+        if (this.timersStarted) {
+            return
+        }
+        const exam0 = this.props.exam && this.props.exam.exam && this.props.exam.exam[0];
+        if (!exam0 || exam0.pkind !== 0) {
+            return
+        }
+        this.timersStarted = true
+        this.setState({ time: exam0.secondRest })
         this.timer = setInterval(() => {
-
             if (this.state.time > 0 && this.props.exam.exam && this.props.exam.exam[0].pkind === 0 && this.props.exam.exam[0].status !== 2) {
                 const { time } = this.state
-
-
-                this.props.actions.postTime({ paperID: this.props.exam.exam[0].paperID, secondRest: this.state.time })
+                this.props.actions.postTime({ paperID: this.props.exam.exam[0].paperID, secondRest: time })
             }
         }, 10000)    //exam submission Interval
 
@@ -162,6 +209,10 @@ class ExamForm extends Component {
                 }
             }
         }, 1000)
+    }
+
+    componentDidMount() {
+        this.startExamTimers()
     }
 
     leave = () => {
@@ -177,6 +228,14 @@ class ExamForm extends Component {
     }
 
     componentDidUpdate = prevProps => {
+        const exam = this.props.exam && this.props.exam.exam;
+        if (!exam || !Array.isArray(exam) || exam.length === 0 || !exam[0]) {
+            return;
+        }
+        const exam0 = exam[0]
+        // 试卷数据可能在组件挂载之后才到达（iOS 微信里很常见），
+        // 此时补启动计时器，保证每 10 秒同步一次考试剩余时间。
+        this.startExamTimers()
         if (this.props.exam.postTimeRes) {
             if (this.props.exam.postTimeRes.status === 1) {
                 this.onFinish({})
@@ -186,43 +245,66 @@ class ExamForm extends Component {
                 this.props.actions.updatePostTime(null)
             }
         }
-        if (!prevProps.exam.exam && this.props.exam.exam) {
-            this.setState({ time: this.props.exam.exam[0].secondRest })
+        if (!prevProps.exam.exam && exam) {
+            this.setState({ time: exam0.secondRest })
         }
-        if (this.props.exam.postExamRes) {
-            if (this.props.exam.exam[0].kind === 0) {
-                this.props.actions.getExam({ paperID: this.props.exam.exam[0].paperID, pkind: this.props.exam.exam[0].pkind, examID: '', username: this.props.exam.exam[0].username, kind: this.props.exam.exam[0].kind1 })
-                // this.props.actions.getExamQuestion({ paperID: this.props.exam.exam[0].paperID })
-                this.props.actions.getExamQuestion({ paperID: this.props.exam.exam[0].paperID, pkind: this.props.exam.exam[0].pkind, examID: '', kind: this.props.exam.exam[0].kind1, page: this.state.page, pageSize, s: 3 })
+        const postRes = this.props.exam.postExamRes
+        if (postRes && !this.submitHandled) {
+            this.submitHandled = true
+            if (Number(postRes.status) === 0) {
+                // 立即在本地标记为已交卷：iOS 微信里刷新请求可能拿到空数据，
+                // 不能让用户已经交卷成功却看不到任何界面变化。
+                const submittedExam = exam.map((item, i) => i === 0 ? { ...item, status: 2 } : item)
+                this.props.actions.updateExam(submittedExam)
+                message.success(postRes.msg || '交卷成功')
+                // 后台继续刷新成绩/每题得分；刷新失败时 saga 会保留现有数据。
+                this.props.actions.getExam({ paperID: exam0.paperID, pkind: exam0.pkind, examID: '', username: exam0.username, kind: exam0.kind1 })
+                this.props.actions.getExamQuestion({ paperID: exam0.paperID, pkind: exam0.pkind, examID: '', kind: exam0.kind1, page: this.state.page, pageSize, s: 3 })
                 this.setState({ getQuestion: true })
+            } else {
+                message.error(postRes.msg || '交卷失败，请重试')
             }
-            message.success('提交成功')
-            setTimeout(() => { this.setState({ loading: false }) }, 3000);
+            this.setState({ loading: false })
             this.props.actions.updatePostExam(null)
             this.props.actions.updateLeave(true)
-            if (this.props.exam.exam[0].kind === 1) {
+            if (exam0.kind === 1) {
                 this.props.history.push('/homepage')
             }
         }
-        if (this.props.exam.exam && this.props.exam.examQuestion && prevProps.exam.examQuestion === null) {
-            this.props.actions.getExam({ paperID: this.props.exam.exam[0].paperID, pkind: this.props.exam.exam[0].pkind, examID: this.props.exam.exam[0].examID, username: this.props.exam.exam[0].username, kind: this.props.exam.exam[0].kind1 })
+        // 页面直接在 /exampage 恢复时，试卷刚到但题目还没请求。
+        const prevExam0 = prevProps.exam && prevProps.exam.exam && prevProps.exam.exam[0]
+        const questions = this.props.exam.examQuestion
+        if (!prevExam0 && (!questions || !Array.isArray(questions) || questions.length === 0)) {
+            let questionParams = null
+            try {
+                const saved = JSON.parse(localStorage.getItem('exam_bootstrap_params') || 'null')
+                questionParams = saved && saved.questionParams ? saved.questionParams : null
+            } catch (e) { /* ignore */ }
+            this.props.actions.getExamQuestion(questionParams || {
+                paperID: exam0.paperID, pkind: exam0.pkind, examID: exam0.examID,
+                kind: exam0.kind1, page: 1, pageSize, onlyWrong: 1, s: 0
+            })
+            this.setState({ getQuestion: true })
         }
-        if (prevProps.exam.exam && this.props.exam.exam && prevProps.exam.exam !== this.props.exam.exam) {
-            this.setState({ time: this.props.exam.exam[0].secondRest })
+        if (prevProps.exam.exam && prevProps.exam.exam !== exam) {
+            this.setState({ time: exam0.secondRest })
         }
-        if (this.props.exam.postSingleQuestionRes && this.props.exam.exam[0].pkind === 0) {
+        if (this.props.exam.postSingleQuestionRes && exam0.pkind === 0) {
             this.setState({ answerQty: this.props.exam.postSingleQuestionRes.answerQty })
             this.props.actions.updatePostSingleQuestion(null)
         }
-        if (this.props.exam.exam[0].pkind > 0 && prevProps.exam.examQuestion === null && this.props.exam.examQuestion) {
-            let p = (this.props.exam.exam[0].lastNum >= this.props.exam.examQuestion.length ? this.props.exam.examQuestion.length - 1 : this.props.exam.exam[0].lastNum<0?0:this.props.exam.exam[0].lastNum) || 0;
-            this.setState({ currQuestion: this.props.exam.examQuestion[p], numPages: this.props.exam.examQuestion.length, pageNumber: p }, () => { })
+        // 原来用 prevProps.exam.examQuestion === null 判断首题到达，重试会让它漏掉；
+        // 改为只要 currQuestion 还没设置且题目已到就设置。
+        if (exam0.pkind > 0 && !this.state.currQuestion && Array.isArray(questions) && questions.length > 0) {
+            let p = (exam0.lastNum >= questions.length ? questions.length - 1 : exam0.lastNum < 0 ? 0 : exam0.lastNum) || 0;
+            this.setState({ currQuestion: questions[p], numPages: questions.length, pageNumber: p })
         }
-        if (this.state.getQuestion && this.props.exam.examQuestion !== prevProps.exam.examQuestion) {  //20250926
-            let vs = this.toInitialValues(this.props.exam.examQuestion);
-            // console.log("setFieldsValue:", vs);
-            this.formRef.current.setFieldsValue(vs);
-            this.setState({ getQuestion: false});
+        if (this.state.getQuestion && Array.isArray(questions) && questions !== prevProps.exam.examQuestion) {
+            const vs = this.toInitialValues(questions)
+            if (vs && this.formRef.current) {
+                this.formRef.current.setFieldsValue(vs)
+            }
+            this.setState({ getQuestion: false })
         }
     }
 
@@ -305,8 +387,48 @@ class ExamForm extends Component {
     }
 
     render() {
-        if (!this.props.exam.examQuestion || !this.props.exam.exam) {
-            return (<div style={{ height: '100vh', verticalAlign: 'middle', lineHeight: '100vh' }}><Spin spinning></Spin></div>)
+        const { exam, examQuestion } = this.props.exam;
+        // 空数组是 truthy，原来的 !exam 判断挡不住，随后 exam[0].pkind 访问
+        // undefined 会抛异常，导致 React 整页崩溃成白屏。
+        const examInvalid = !exam || !Array.isArray(exam) || exam.length === 0 || !exam[0];
+        if (examInvalid) {
+            if (exam && !Array.isArray(exam)) {
+                return (
+                    <div style={{ padding: 60, textAlign: 'center', color: '#999' }}>
+                        试卷信息加载失败，请返回课程列表后重试。
+                        <div style={{ marginTop: 16 }}>
+                            <Button type="primary" onClick={() => this.props.history.push('/homepage')}>返回我的课程</Button>
+                        </div>
+                    </div>
+                );
+            }
+            return this.renderLoading('正在获取试卷信息…')
+        }
+        if (!examQuestion) {
+            return this.renderLoading('正在请求题目…')
+        }
+        if (!Array.isArray(examQuestion)) {
+            return (
+                <div style={{ padding: 60, textAlign: 'center', color: '#999' }}>
+                    题目加载失败，请返回课程列表后重试。
+                    <div style={{ marginTop: 16 }}>
+                        <Button type="primary" onClick={() => this.props.history.push('/homepage')}>返回我的课程</Button>
+                    </div>
+                </div>
+            );
+        }
+        if (examQuestion.length === 0) {
+            if (exam[0].pkind === 0) {
+                return this.renderLoading('题目列表为空，正在重试…')
+            }
+            return (
+                <div style={{ padding: 60, textAlign: 'center', color: '#999' }}>
+                    暂时没有题目，请返回课程列表后重试。
+                    <div style={{ marginTop: 16 }}>
+                        <Button type="primary" onClick={() => this.props.history.push('/homepage')}>返回我的课程</Button>
+                    </div>
+                </div>
+            );
         }
         return (<Form
             name="exam_form"
@@ -325,7 +447,7 @@ class ExamForm extends Component {
                             <Row gutter={4} style={{ textAlign: 'center' }}>
                                 <Modal title={[<Button type='primary' onClick={this.onClickCancel}>取消</Button>,
                                 // <Button onClick={this.onFinish} htmlType="submit">{this.props.exam.exam[0].status !== 2 ? '交卷' : '重新开始'}</Button>
-                                <Button onClick={this.onFinish} htmlType="submit" disabled={this.state.submitBtnDisable}>{(this.state.readSec === 0 ? '' : this.state.readSec) + (this.props.exam.exam[0].status !== 2 ? '交卷' : '重新开始')}</Button>
+                                <Button onClick={this.onFinish} htmlType="button" disabled={this.state.submitBtnDisable}>{(this.state.readSec === 0 ? '' : this.state.readSec) + (this.props.exam.exam[0].status !== 2 ? '交卷' : '重新开始')}</Button>
                                     , <span style={{ color: 'red', paddingLeft: '10px' }}>{this.props.exam.exam[0].status !== 2 ? '确定要交卷吗？' : '确定要重新开始吗？'}</span>
                                 ]} visible={this.state.submitConfirmVisible} footer={[]}>
                                 </Modal>

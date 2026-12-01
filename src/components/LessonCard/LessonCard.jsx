@@ -98,15 +98,26 @@ class LessonCard extends Component {
         }else if(pkind ===4 && kind===0){ //pkind=4 章节练习
             this.setState({showQuestionOption4:true, paperID, pkind, examID, username, paperItem, chapterList})
         }else{
+            const examParams = { paperID, pkind, examID, username, kind: kind || 0 }
+            const questionParams = { paperID, pkind, examID, kind: kind || 0, page: 1, pageSize: 20, onlyWrong: this.state.checkWrong || 0, s: 0 }
+            // iOS 微信回收/重载页面后可能直接停在 /exampage，Redux 已重置为 null，
+            // 但不会有新的点击来派发 getExam。保存参数供试卷页自行恢复。
+            try { localStorage.setItem('exam_bootstrap_params', JSON.stringify({ examParams, questionParams })) } catch (e) { /* ignore */ }
             this.props.examActions.updateLeave(true)
-            this.props.examActions.getExam({ paperID, pkind, examID, username, kind });
+            this.props.examActions.getExam(examParams);
             this.props.examActions.updateBusyGetExamQuestion(1);
             this.setState({ busyGetExamQuestion: 1 });
         }
     }
 
     componentDidUpdate = prevProps => {
-        if (this.props.exam.exam && prevProps.exam.exam !== this.props.exam.exam) {
+        // iOS 微信偶发返回空数组 [] 或 {status:9} 错误对象，[] 是 truthy 会绕过
+        // 原来的判断，随后 exam.exam[0].missingItems 抛错导致页面崩溃。
+        const exam = this.props.exam && this.props.exam.exam;
+        if (exam && (!Array.isArray(exam) || exam.length === 0 || !exam[0])) {
+            return;
+        }
+        if (exam && prevProps.exam.exam !== this.props.exam.exam) {
             if (this.props.exam.exam[0].missingItems) {
                 message.info({
                     content: '请填写' + this.props.exam.exam[0].missingItems,

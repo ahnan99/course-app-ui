@@ -27,6 +27,18 @@ class ExamPage extends Component {
     }
 
     componentDidMount() {
+        // iOS 微信会回收/重载页面：用户回到 /exampage 时 Redux 已重置 exam=null，
+        // 但不会有新的 click 派发 getExam。用点击时保存的参数自行恢复。
+        const exam = this.props.exam && this.props.exam.exam
+        if (!exam || !Array.isArray(exam) || exam.length === 0 || !exam[0]) {
+            let saved = null
+            try { saved = JSON.parse(localStorage.getItem('exam_bootstrap_params') || 'null') } catch (e) { /* ignore */ }
+            const examParams = saved && saved.examParams ? saved.examParams : (saved && saved.paperID ? saved : null)
+            if (examParams && examParams.paperID) {
+                this.props.actions.getExam(examParams)
+                this.props.actions.updateBusyGetExamQuestion(1)
+            }
+        }
         const browser={
             versions:function(){
                 var u = navigator.userAgent, app = navigator.appVersion;

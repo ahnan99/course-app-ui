@@ -13,6 +13,7 @@ import { actions as UserActions } from '../modules/user'
 import { bindActionCreators } from 'redux'
 import { withRouter } from 'react-router-dom'
 import qs from 'qs'
+import ErrorBoundary from '../components/ErrorBoundary/ErrorBoundary'
 // window._host = qs.parse(location.search, { ignoreQueryPrefix: true }).host || "";
 window._host = window.location.hostname.split('.')[0];
 window._sales = qs.parse(location.search, { ignoreQueryPrefix: true }).fromID || "";
@@ -21,14 +22,40 @@ console.log("_host:", window._host, window._sales);
 axios.defaults.baseURL = process.env.REACT_APP_ALIYUNHOST ? process.env.REACT_APP_ALIYUNHOST + ":8081" : "http://127.0.0.1:8081"
 //axios.defaults.baseURL = "http://spc.shznxfxx.cn:8081"
 axios.defaults.withCredentials = true
+
+// iOS 微信 WKWebView 里，登录接口 Set-Cookie 之后紧接着发出的业务请求偶尔
+// 读不到会话 Cookie，后端返回 401/501。这里统一延迟重试一次：Cookie 通常
+// 几十毫秒后就同步完成；真正的会话失效重试仍会失败，照常走原有登出逻辑。
+if (!axios.__authRetryInstalled) {
+    axios.__authRetryInstalled = true
+    axios.interceptors.response.use(
+        response => response,
+        error => {
+            const config = error && error.config
+            const status = error && error.response && error.response.status
+            if (config && !config._authRetried && (status === 401 || status === 501)) {
+                config._authRetried = true
+                return new Promise(resolve => setTimeout(resolve, 500))
+                    .then(() => axios(config))
+            }
+            return Promise.reject(error)
+        }
+    )
+}
+
 const forcedLogoutKey = 'courseAppForcedLogout'
 class App extends Component {
 
     componentDidMount() {
         const publicPaths = ['/login', '/register', '/forgetpassword']
         const isPublicPath = publicPaths.indexOf(this.props.location.pathname) !== -1
-        if (!isPublicPath && !window.sessionStorage.getItem(forcedLogoutKey)) {
-            this.props.actions.confirmLogin()
+        if (!isPublicPath) {
+            if (window.sessionStorage.getItem(forcedLogoutKey)) {
+                // 之前因 401/501 被强制退出，不再重复确认会话，直接回登录页。
+                this.props.history.replace('/login')
+            } else {
+                this.props.actions.confirmLogin()
+            }
         }
     }
 
@@ -78,12 +105,24 @@ class App extends Component {
     }
 
     render() {
+        const path = this.props.location && this.props.location.pathname
+        const isPublicPath = ['/login', '/register', '/forgetpassword'].indexOf(path) !== -1
+        const app = this.props.application
+        // 会话确认未结束，或会话有效但用户信息还没取到时，不能重定向到登录页，
+        // 否则 iOS 微信里一次慢请求就会造成“登录成功 → 跳回登录页”的循环。
+        if (!isPublicPath && (!app.loginCheckComplete || (app.loggedIn && !app.userInfo && !app.auditor))) {
+            return (
+                <div style={{ textAlign: 'center', padding: 60, color: '#999' }}>
+                    正在加载用户信息，请稍候…
+                </div>
+            )
+        }
         return (
             <Switch>
                 <Route key={"register"} exact path="/register" component={Register} />
                 <Route key={"resetpassword"} exact path="/forgetpassword" component={ForgetPassword} />
                 <Route key={"login"} exact path="/login" component={Login} />
-                {this.props.application.loggedIn ? <MainView /> : <Redirect to={qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).username && qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).username !== undefined ?
+                {app.loggedIn ? <ErrorBoundary><MainView /></ErrorBoundary> : <Redirect to={qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).username && qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).username !== undefined ?
                     '/login?username=' + qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).username + '&fromID=' + qs.parse(this.props.location.search, { ignoreQueryPrefix: true }).fromID : '/login'
                 } />}
             </Switch>

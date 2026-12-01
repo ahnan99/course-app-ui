@@ -71,7 +71,11 @@ class MainView extends Component {
     }
 
     componentWillReceiveProps = (nextProps) => {
-        if (nextProps.application.loggedIn == false) {
+        // 会话确认未结束时不跳转；iOS 微信里 knock_door 慢返回会短暂把 loggedIn 置空。
+        const currentPath = this.props.location && this.props.location.pathname
+        if (nextProps.application.loginCheckComplete &&
+            nextProps.application.loggedIn == false &&
+            currentPath !== "/login") {
             this.props.history.push("/login")
         }
     }

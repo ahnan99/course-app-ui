@@ -5,7 +5,7 @@ import { actions as CourseActions } from '../../modules/courses'
 import { actions as ExamActions } from '../../modules/exam'
 import { actions as RegisterActions } from '../../modules/application'
 import { bindActionCreators } from 'redux'
-import { Button, Card, notification, message, Modal, Radio, Form, Input } from 'antd'
+import { Button, Card, notification, message, Modal, Radio, Form, Input, Spin } from 'antd'
 
 
 
@@ -52,18 +52,22 @@ class HomePage extends Component {
             return
         }
         this.setState({ startingExam: true }, () => {
+            const examParams = { paperID, pkind: 0, examID: '', username: '', kind: 0 }
+            const questionParams = { paperID, pkind: 0, examID: '', kind: 0, page: 1, pageSize: 20, onlyWrong: 1, s: 0 }
+            try { localStorage.setItem('exam_bootstrap_params', JSON.stringify({ examParams, questionParams })) } catch (e) { /* ignore */ }
             this.props.examActions.updateLeave(false)
-            this.props.examActions.getExam({ paperID })
+            this.props.examActions.getExam(examParams)
         })
     }
 
     componentDidUpdate = prevProps => {
+        const examList = this.props.exam && this.props.exam.exam
         if (
             this.state.startingExam &&
-            this.props.exam.exam &&
+            Array.isArray(examList) && examList.length > 0 && examList[0] &&
             prevProps.exam.exam !== this.props.exam.exam
         ) {
-            const exam = this.props.exam.exam[0]
+            const exam = examList[0]
             if (exam.missingItems) {
                 message.info('请填写' + exam.missingItems)
                 this.props.history.push('/userinfo')
@@ -137,6 +141,12 @@ class HomePage extends Component {
         const { courses, lessons } = this.props.course
         const { actions, examActions, exam } = this.props
         const { TextArea } = Input;
+        if (this.props.course.courseListLoading) {
+            return <div style={{ textAlign: 'center', padding: 60 }}>
+                <Spin spinning />
+                <div style={{ marginTop: 12, color: '#999' }}>正在加载课程…</div>
+            </div>
+        }
         if (courses.length === 0) {
             return <div>
                 <h3>还未选择课程</h3>

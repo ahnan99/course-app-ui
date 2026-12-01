@@ -78,10 +78,14 @@ export function postPayment(data) {
 
 //workers
 function* loadCourseWorker(action) {
+    yield put(actions.courseListLoading(true))
     try {
         const response = yield call(getCourseList, action.payload)
         yield put(actions.updateCourseList(response.data))
+        yield put(actions.courseListLoading(false))
     } catch (error) {
+        // 401/501 已在 axios 层做一次延迟重试；只有重试仍失败才会走到这里。
+        yield put(actions.courseListLoading(false))
         yield handleAuthenticationErrors(error);
     }
 }
