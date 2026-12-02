@@ -44,9 +44,9 @@ class ExamForm extends Component {
         showAnswer: false,
         getQuestion: true,
         showQuestion: 0,
-        // 必须用 ?.exam?.[0]：旧写法 ?.exam[0]?. 在 exam 为 null 时仍会执行 [0]，
+        // 旧写法 exam?.[0] 在 exam 为 null 时仍会执行 [0]（且当前 Babel 不支持可选链），
         // iOS 微信里会抛 "null is not an object (evaluating 'exam[0]')" 导致整页白屏。
-        answerQty: this.props.exam?.exam?.[0]?.answerQty || 0
+        answerQty: (this.props.exam && this.props.exam.exam && this.props.exam.exam[0] && this.props.exam.exam[0].answerQty) || 0
     }
 
     // iOS 微信里接口偶尔一直返回空数据，原页面只剩一个不停转的 Spin。
