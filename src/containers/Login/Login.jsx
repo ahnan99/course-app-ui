@@ -41,7 +41,7 @@ class Login extends Component {
                 <Col xs={2} sm={4} md={6} lg={8} xl={8}>
                 </Col>
                 <Col xs={20} sm={16} md={12} lg={8} xl={8} className="form-container">
-                    {this.props.application.companyInfo ?
+                    {this.props.application.companyInfo && this.props.application.companyInfo[0] ?
                         <div className="title-div">
                             <div>
                                 {<img src={axios.defaults.baseURL + this.props.application.companyInfo[0].logo} width={60} heigth={60} />}

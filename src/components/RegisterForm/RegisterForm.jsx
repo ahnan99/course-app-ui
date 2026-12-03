@@ -52,13 +52,20 @@ class RegisterForm extends Component {
         this.state = { kindID: "0" }
     }
 
+    // 与 UserInfoForm 同理：companyInfo 可能尚未请求回来或为空数组。
+    getCompany = () => {
+        const list = this.props.application && this.props.application.companyInfo
+        return (Array.isArray(list) && list[0]) || {}
+    }
+
     componentWillMount = () => {
         if (this.props.loggedIn) {
             this.props.history.push('/homepage')
         }
         this.props.userActions.getEducation({ kindID: 'education' })
-        if (this.props.application.companyInfo) {
-            this.props.userActions.getDept1({ kindID: 0, pID: this.props.application.companyInfo[0].deptID })
+        const company = this.getCompany()
+        if (company.deptID !== undefined) {
+            this.props.userActions.getDept1({ kindID: 0, pID: company.deptID })
         }
 
     }
@@ -71,8 +78,10 @@ class RegisterForm extends Component {
         if (nextProps.registerError) {
             message.error(nextProps.registerError)
         }
-        if (!this.props.application.companyInfo && nextProps.application.companyInfo) {
-            this.props.userActions.getDept1({ kindID: 0, pID: nextProps.application.companyInfo[0].deptID })
+        const hadCompany = this.props.application.companyInfo && this.props.application.companyInfo[0]
+        const nextCompany = nextProps.application.companyInfo && nextProps.application.companyInfo[0]
+        if (!hadCompany && nextCompany) {
+            this.props.userActions.getDept1({ kindID: 0, pID: nextCompany.deptID })
         }
         if (nextProps.registered) {
             message.success("注册成功！")
@@ -102,9 +111,9 @@ class RegisterForm extends Component {
             username: values.username,   //*
             name: values.name,   //*
             password: values.password,   //*
-            kindID: this.props.application.companyInfo[0].hostNo !== 'spc' ? 0 : values.kindID,
+            kindID: this.getCompany().hostNo !== 'spc' ? 0 : values.kindID,
             education: values.education,    //0:系统内单位  1:系统外单位
-            companyID: this.props.application.companyInfo[0].deptID, //*
+            companyID: this.getCompany().deptID, //*
             dept1: !values.kindID || values.kindID === "0" ? values.dept1 : 0,
             dept1Name: !values.kindID || values.kindID === "0" ? null : values.dept1,
             dept2: values.dept2 ? values.dept2 : 0,
@@ -127,7 +136,7 @@ class RegisterForm extends Component {
     onValuesChange = (changedValue, values) => {
         if (changedValue.kindID) {
             this.setState({ kindID: changedValue.kindID })
-            this.props.userActions.getDept1({ kindID: changedValue.kindID, pID: this.props.application.companyInfo[0].deptID })
+            this.props.userActions.getDept1({ kindID: changedValue.kindID, pID: this.getCompany().deptID })
             this.props.userActions.updateDept2([])
             this.formRef.current.setFieldsValue({ dept1: null, dept2: null })
         }
@@ -164,7 +173,8 @@ class RegisterForm extends Component {
 
     render() {
         const { kindID } = this.state
-        if (!this.props.application.companyInfo) {
+        const company = this.getCompany()
+        if (!company.hostNo && company.deptID === undefined) {
             return (<div />)
         }
         return (
@@ -287,7 +297,7 @@ class RegisterForm extends Component {
                 >
                     <Input />
                 </Form.Item>
-                {this.props.application.companyInfo[0].hostNo === 'spc' ? <Form.Item
+                {company.hostNo === 'spc' ? <Form.Item
                     name="kindID"
                     label="性质"
                 >
@@ -296,7 +306,7 @@ class RegisterForm extends Component {
                         <Radio value="1">非石化系统员工</Radio>
                     </Radio.Group>
                 </Form.Item> : null}
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? null : <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? null : <Form.Item
                     name="dept1"
                     label={kindID === "0" ? "部门(单位)" : "公司名称"}
                     rules={[
@@ -321,7 +331,7 @@ class RegisterForm extends Component {
                             } />
                     }
                 </Form.Item>}
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? null : <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? null : <Form.Item
                     name="dept2"
                     label="基层单位"
                 >
@@ -336,7 +346,7 @@ class RegisterForm extends Component {
                         ))}
                     </Select>
                 </Form.Item>}
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? <Form.Item
                     name="unit"
                     label="单位名称（全称）"
                     rules={[{ required: true, message: '请输入单位' }]}
@@ -365,7 +375,7 @@ class RegisterForm extends Component {
                 >
                     <Input />
                 </Form.Item>
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? <Form.Item
                     name="dept"
                     label="部门"
                     rules={[{ required: true, message: '请输入部门' }]}

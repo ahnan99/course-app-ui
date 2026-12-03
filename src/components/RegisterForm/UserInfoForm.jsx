@@ -34,11 +34,21 @@ class UserInfoForm extends Component {
         this.state = { kindID: "0" }
     }
 
+    // 会话恢复直接进入内页时，Login 页不会挂载，companyInfo 仍是 null；
+    // 另外接口偶发返回空数组。统一取第一个元素，取不到就返回空对象，
+    // 避免 companyInfo[0] 抛 "Cannot read properties of null (reading '0')"。
+    getCompany = () => {
+        const list = this.props.application && this.props.application.companyInfo
+        return (Array.isArray(list) && list[0]) || {}
+    }
+
     componentWillMount() {
+        const userInfo = this.props.application.userInfo || {}
+        const company = this.getCompany()
         this.props.userActions.getEducation({ kindID: 'education' })
-        this.props.userActions.getDept1({ kindID: this.props.application.userInfo.kindID, pID: this.props.application.companyInfo[0].deptID })
-        if (this.props.application.userInfo.dept1 && this.props.application.userInfo.dept1 !== 0) {
-            this.props.userActions.getDept2({ kindID: this.props.application.userInfo.kindID, pID: this.props.application.userInfo.dept1 })
+        this.props.userActions.getDept1({ kindID: userInfo.kindID, pID: company.deptID })
+        if (userInfo.dept1 && userInfo.dept1 !== 0) {
+            this.props.userActions.getDept2({ kindID: userInfo.kindID, pID: userInfo.dept1 })
         }
 
     }
@@ -74,7 +84,7 @@ class UserInfoForm extends Component {
             name: values.name,   //*
             kindID: this.props.application.userInfo.host === 'spc' ? values.kindID : 0,    //0:系统内单位  1:系统外单位
             education: values.education,
-            companyID: this.props.application.companyInfo[0].deptID, //*
+            companyID: this.getCompany().deptID, //*
             dept1: values.kindID === "0" ? values.dept1 : "",
             dept1Name: values.kindID === "0" ? "" : values.dept1,
             dept2: values.dept2 ? values.dept2 : "",
@@ -96,7 +106,7 @@ class UserInfoForm extends Component {
     onValuesChange = (changedValue, values) => {
         if (changedValue.kindID) {
             this.setState({ kindID: changedValue.kindID })
-            this.props.userActions.getDept1({ kindID: changedValue.kindID, pID: this.props.application.companyInfo[0].deptID })
+            this.props.userActions.getDept1({ kindID: changedValue.kindID, pID: this.getCompany().deptID })
             this.props.userActions.updateDept2([])
             this.formRef.current.setFieldsValue({ dept1: null, dept2: null })
         }
@@ -132,6 +142,7 @@ class UserInfoForm extends Component {
 
     render() {
         const { kindID } = this.state
+        const company = this.getCompany()
         return (
             <Form
                 {...formItemLayout}
@@ -253,7 +264,7 @@ class UserInfoForm extends Component {
                         <Radio value="1">非石化系统员工</Radio>
                     </Radio.Group>
                 </Form.Item> : null}
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? null : <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? null : <Form.Item
                     name="dept1"
                     label={kindID === "0" ? "部门(单位)" : "公司名称"}
                     rules={[
@@ -278,7 +289,7 @@ class UserInfoForm extends Component {
                             } />
                     }
                 </Form.Item>}
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? null : <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? null : <Form.Item
                     name="dept2"
                     label="基层单位"
                 >
@@ -293,7 +304,7 @@ class UserInfoForm extends Component {
                     </Select>
                 </Form.Item>}
 
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? <Form.Item
                     name="unit"
                     label="单位名称（全称）"
                     rules={[{ required: true, message: '请输入单位' }]}
@@ -322,7 +333,7 @@ class UserInfoForm extends Component {
                 >
                     <Input />
                 </Form.Item>
-                {this.props.application.companyInfo[0].hostNo !== 'spc' && this.props.application.companyInfo[0].hostNo !== 'shm' ? <Form.Item
+                {company.hostNo !== 'spc' && company.hostNo !== 'shm' ? <Form.Item
                     name="dept"
                     label="部门"
                     // rules={[{ required: true, message: '请输入部门' }]}

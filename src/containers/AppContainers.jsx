@@ -47,6 +47,11 @@ const forcedLogoutKey = 'courseAppForcedLogout'
 class App extends Component {
 
     componentDidMount() {
+        // companyInfo 原来只在 Login/Register 页请求。会话恢复后直接进内页时
+        // 这两个页面不会挂载，导致 application.companyInfo 一直是 null，
+        // 打开“个人信息”时 companyInfo[0] 会抛 Cannot read properties of null。
+        // 这里在应用启动时统一取一次，重复请求由 takeLatest 覆盖，无副作用。
+        this.props.actions.getCompanyInfo()
         const publicPaths = ['/login', '/register', '/forgetpassword']
         const isPublicPath = publicPaths.indexOf(this.props.location.pathname) !== -1
         if (!isPublicPath) {
