@@ -1,6 +1,6 @@
 import React, { Component } from 'react'
 import { Layout, Menu, message } from 'antd'
-import { Route, withRouter } from 'react-router-dom'
+import { Route, Switch, Redirect, withRouter } from 'react-router-dom'
 import {
     AuditOutlined,
     QuestionCircleOutlined,
@@ -21,10 +21,16 @@ import './MainView.css'
 const { Content, Footer, Sider } = Layout
 class MainView extends Component {
     get routes() {
+        // 会话恢复后如果地址栏停在 / 或其它未注册路径，原来没有任何 Route 命中，
+        // 内容区就是一片空白。这里用 Switch + 兜底重定向到 /homepage，
+        // 保证登录后一定能看到页面，而不是白屏。
         return (
-            routes.map(route => (
-                <Route key={route.pathKey} exact {...route} />
-            ))
+            <Switch>
+                {routes.map(route => (
+                    <Route key={route.pathKey} exact {...route} />
+                ))}
+                <Redirect to="/homepage" />
+            </Switch>
         )
     }
 
