@@ -480,7 +480,7 @@ class ExamForm extends Component {
                                 ]} visible={this.state.submitConfirmVisible} footer={[]}>
                                 </Modal>
                                 <Col span={10}><Alert message={this.props.exam.exam[0].status === 2 ? '得分: ' + this.props.exam.exam[0].score : '' + moment.utc(this.state.time * 1000).format("H:mm:ss")} type='info' /></Col>
-                                <Col span={7}><Button style={{ height: '100%' }} type="primary" htmlType="submit" loading={this.state.loading}>{this.props.exam.exam[0].status !== 2 ? '交卷' : '重新开始'}</Button></Col>
+                                <Col span={7}><Button style={{ height: '100%' }} type="primary" onClick={this.onSubmit} loading={this.state.loading}>{this.props.exam.exam[0].status !== 2 ? '交卷' : '重新开始'}</Button></Col>
                                 {this.props.exam.leave ? <Col span={7}><Button style={{ height: '100%' }} onClick={() => this.leave()}>离开</Button></Col> : null}
                             </Row>
                         </Form.Item>
