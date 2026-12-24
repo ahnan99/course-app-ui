@@ -66,6 +66,9 @@ class LessonCard extends Component {
             })
             this.props.history.push("/userinfo")
         }else {
+            // iOS 微信会回收/重载页面：回到 /classpage 时 Redux 已重置为 null，
+            // 保存当前课程供页面自行恢复，避免一直转圈。
+            try { localStorage.setItem('class_lesson_bootstrap', JSON.stringify(lesson)) } catch (e) { /* ignore */ }
             this.props.actions.updateCurrentLesson(lesson)
             this.props.history.push("/classpage")
         }

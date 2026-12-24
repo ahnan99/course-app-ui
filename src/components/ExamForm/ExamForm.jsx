@@ -156,9 +156,37 @@ class ExamForm extends Component {
             return;
         }
         if (exam0.status === 2) {
+            // “重新开始”：后端 addQuestions4StudentExam(mark=1) 会重置 status=0、
+            // secondRest 并重新组卷，但这里只请求了题目，redux 里的 exam[0].status
+            // 仍是 2，导致新试卷继续按评分模式渲染（对错勾叉、正确答案、得分、解析）。
+            // 因此必须同步把本地试卷状态复位为未交卷，并清掉交卷处理标记。
+            this.submitHandled = false
+            const restartedExam = this.props.exam.exam.map((item, i) => i === 0 ? {
+                ...item,
+                status: 0,
+                score: 0,
+                answerQty: 0,
+                secondRest: item.minutes ? item.minutes * 60 : item.secondRest,
+                startDate: null,
+                endDate: null,
+                lastDate: null
+            } : item)
+            this.props.actions.updateExam(restartedExam)
             this.props.actions.updateExamQuestion(null)
+            if (this.formRef.current) {
+                this.formRef.current.resetFields()
+            }
+            this.setState({
+                getQuestion: true,
+                answerQty: 0,
+                page: 1,
+                showAnswer: false,
+                loading: false,
+                submitBtnDisable: true,
+                readSec: 3
+            })
+            this.loadStart = Date.now()
             this.props.actions.getExamQuestion({ paperID: exam0.paperID, mark: 1, pkind: 0, examID: exam0.examID, kind: exam0.kind1, page: 1, pageSize, s: 1 })
-            this.setState({ getQuestion: true })
         } else {
             this.submitHandled = false
             this.props.actions.postExam({ paperID: exam0.paperID })

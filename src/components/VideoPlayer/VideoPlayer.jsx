@@ -32,13 +32,20 @@ class VideoPlayer extends Component {
         if (video) {
             this.setState({ maxTime: video.maxTime, shotNow:  (video.shotNow===0 ? false : true) })
 
+            // iOS 微信 WKWebView 会拦截 https 页面里的 http 视频（混合内容），
+            // 表现为播放器一直转圈/黑屏。这里把 http 源升级为 https。
+            let vod = video.vod
+            if (typeof vod === 'string' && window.location.protocol === 'https:' && /^http:\/\//i.test(vod)) {
+                vod = vod.replace(/^http:/i, 'https:')
+            }
+            const sourceType = /\.(m3u8)(\?|$)/i.test(vod) ? 'application/x-mpegURL' : 'video/mp4'
             const config = {
                 autoplay: false,
                 controls: true,
                 playbackRates: [1],
                 sources: [{
-                    src: video.vod,
-                    type: 'video/mp4'
+                    src: vod,
+                    type: sourceType
                 }]
             };
             
@@ -51,6 +58,14 @@ class VideoPlayer extends Component {
                         this.setState({ shotVisible: true, doCancel: false });
                     }
                 });
+
+                // iOS 微信里视频源加载失败时 video.js 只会一直转圈，
+                // 这里明确提示用户，避免误以为页面卡死。
+                this.player.on('error', () => {
+                    const err = this.player.error()
+                    const code = err && err.code ? err.code : '未知错误'
+                    message.error('视频加载失败（' + code + '），请检查网络或换浏览器打开')
+                })
 
                 // 快进事件
                 this.player.on('seeking', () => {
@@ -261,7 +276,18 @@ class VideoPlayer extends Component {
                     style={{ display: "none" }}
                 />
                 <div data-vjs-player onContextMenu={e => e.preventDefault()}>
-                    <video ref={node => this.videoNode = node} className="video-js vjs-default-skin vjs-16-9" data-setup='{"fluid": true}' preload="auto" style={{ width: "100%" }}></video>
+                    <video
+                        ref={node => this.videoNode = node}
+                        className="video-js vjs-default-skin vjs-16-9"
+                        data-setup='{"fluid": true}'
+                        preload="auto"
+                        playsInline
+                        webkit-playsinline
+                        x5-playsinline
+                        x5-video-player-type="h5"
+                        x5-video-player-fullscreen="false"
+                        style={{ width: "100%" }}
+                    ></video>
                 </div>
             </div>
         )

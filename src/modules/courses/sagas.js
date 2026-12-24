@@ -3,6 +3,31 @@ import { actions, types } from '../courses'
 import { handleAuthenticationErrors } from '../util/errorHandling'
 import axios from 'axios'
 
+// iOS 微信 WKWebView 里 GET 偶发返回空数组 [] 或错误对象，直接写入 store
+// 会让课程页一直转圈。最多重试 3 次，仍失败则返回 [] 让页面显示“无视频/无课件”。
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+function* callWithEmptyRetry(endpoint, payload) {
+    for (let i = 0; i < 3; i++) {
+        try {
+            const response = yield call(endpoint, payload)
+            const data = response && response.data
+            if (Array.isArray(data) && data.length > 0) {
+                return data
+            }
+        } catch (error) {
+            const status = error && error.response && error.response.status
+            if (status === 401 || status === 501) {
+                throw error
+            }
+        }
+        if (i < 2) {
+            yield call(delay, 400 * (i + 1))
+        }
+    }
+    return []
+}
+
 //watchers
 function* courseWatch() {
     yield takeLatest(types.GET_COURSELIST, loadCourseWorker)
@@ -101,18 +126,20 @@ function* loadLessonWorker(action) {
 
 function* loadVideoWorker(action) {
     try {
-        const response = yield call(getVideo, action.payload)
-        yield put(actions.updateVideo(response.data))
+        const data = yield call(callWithEmptyRetry, getVideo, action.payload)
+        yield put(actions.updateVideo(data))
     } catch (error) {
+        yield put(actions.updateVideo([]))
         yield handleAuthenticationErrors(error);
     }
 }
 
 function* loadPDFWorker(action) {
     try {
-        const response = yield call(getPDF, action.payload)
-        yield put(actions.updatePDF(response.data))
+        const data = yield call(callWithEmptyRetry, getPDF, action.payload)
+        yield put(actions.updatePDF(data))
     } catch (error) {
+        yield put(actions.updatePDF([]))
         yield handleAuthenticationErrors(error);
     }
 }
